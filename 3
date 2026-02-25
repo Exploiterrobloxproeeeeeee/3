@@ -1,0 +1,106 @@
+local itemsFolder = workspace:WaitForChild("Items")
+
+local MESH_ID_GRANADE = "rbxassetid://436966955"
+local TEXTURE_ID_GRANADE = "rbxassetid://436966973"
+local MESH_SCALE_GRANADE = Vector3.new(0.0011, 0.0011, 0.0011)
+local MESH_OFFSET_GRANADE = CFrame.new(0, 0, -0)
+local DETECTION_DISTANCE = 1.1
+
+local players = game:GetService("Players")
+local runService = game:GetService("RunService")
+local player = players.LocalPlayer
+local TARGET_USERNAME = "FireOfHell_Hell" -- Jouw gebruikersnaam
+
+--- Verwerkt een enkel Impact Smiley model
+local function setupSmileyModel(impactSmiley)
+	if not impactSmiley or not impactSmiley:IsA("Model") then return end
+
+	local originalSmileyParts = {}
+	local anchorPart = nil
+
+	-- Vind alle originele onderdelen
+	for _, part in ipairs(impactSmiley:GetDescendants()) do
+		if part:IsA("BasePart") and part.Name ~= "CustomMeshPart" then
+			table.insert(originalSmileyParts, part)
+			if not anchorPart then
+				anchorPart = part 
+			end
+		end
+	end
+
+	if not anchorPart then
+		warn("Geen BaseParts gevonden om aan te lassen in:", impactSmiley.Name)
+		return
+	end
+	
+	-- Zorg dat de originele onderdelen zichtbaar beginnen
+	for _, part in ipairs(originalSmileyParts) do
+		part.Transparency = 0
+	end
+
+	-- 1. CREËER DE MESH PART (Deze blijft altijd zichtbaar na creatie)
+	local extraPart = Instance.new("Part")
+	extraPart.Name = "CustomMeshPart"
+	extraPart.Size = Vector3.new(1, 1, 1)
+	extraPart.CanCollide = false
+	extraPart.Massless = true
+	extraPart.Transparency = 0 -- Altijd zichtbaar
+	extraPart.Parent = impactSmiley 
+
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.FileMesh
+	mesh.MeshId = MESH_ID_GRANADE
+	mesh.TextureId = TEXTURE_ID_GRANADE
+	mesh.Scale = MESH_SCALE_GRANADE
+	mesh.Parent = extraPart
+
+	-- 2. CENTREER EN WELD DE MESH AAN HET ANKERPUNT
+	local weld = Instance.new("Weld")
+	weld.Part0 = anchorPart 
+	weld.Part1 = extraPart
+	weld.C0 = MESH_OFFSET_GRANADE
+	weld.Parent = extraPart
+	
+	-- 3. VOEG DE PER-MODEL EN ONOMKEERBARE DETECTIE LOGICA TOE
+	local connection
+	connection = runService.RenderStepped:Connect(function()
+		-- Extra controle: check of de speler de juiste naam heeft
+		if player.Name ~= TARGET_USERNAME then
+			return
+		end
+
+		local character = player.Character
+		if not character then return end
+		
+		local rightArm = character:FindFirstChild("Right Arm") or character:FindFirstChild("RightHand")
+		if not rightArm or not anchorPart then return end
+		
+		local distance = (rightArm.Position - anchorPart.Position).Magnitude
+
+		if distance <= DETECTION_DISTANCE then
+			for _, part in ipairs(originalSmileyParts) do
+				part.Transparency = 1
+			end
+			
+			if connection then
+				connection:Disconnect()
+				connection = nil
+			end
+		end
+	end)
+end
+
+-- 1. Verwerk bestaande objecten bij het starten
+for _, child in ipairs(itemsFolder:GetChildren()) do
+	if child.Name == "Impact Smiley" then
+		setupSmileyModel(child)
+	end
+end
+
+-- 2. Luister naar nieuwe objecten die gespawned worden
+itemsFolder.ChildAdded:Connect(function(newChild)
+	if newChild.Name == "Impact Smiley" then
+		task.wait() 
+		setupSmileyModel(newChild)
+	end
+end)
